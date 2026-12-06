@@ -1,0 +1,64 @@
+name: Release arm64 slim
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust toolchain (pinned 1.98)
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-unknown-linux-gnu
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake clang libclang-dev git
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build slim challenge binary (no internals; fallback if needed)
+        run: |
+          if cargo build --release --locked --no-default-features --bin challenge --target aarch64-unknown-linux-gnu; then
+            echo "MODE=slim" >> "$GITHUB_ENV"
+          else
+            echo "Slim build failed; falling back to default features"
+            cargo build --release --locked --bin challenge --target aarch64-unknown-linux-gnu
+            echo "MODE=default" >> "$GITHUB_ENV"
+          fi
+
+      - name: Strip and package
+        run: |
+          BIN=target/aarch64-unknown-linux-gnu/release/challenge
+          strip "$BIN"
+          echo "--- glibc ---"; ldd --version | head -1
+          echo "--- binary ---"; ls -lh "$BIN"; file "$BIN" || true
+          echo "--- deps ---"; ldd "$BIN" || true
+          mkdir -p release
+          cp "$BIN" release/cfsolve-arm64
+          cp -r profiles release/
+          tar -czf cfsolve-arm64-slim.tar.gz -C release .
+          sha256sum cfsolve-arm64-slim.tar.gz > cfsolve-arm64-slim.tar.gz.sha256
+          echo "MODE=${MODE}"
+          ls -lh cfsolve-arm64-slim.tar.gz cfsolve-arm64-slim.tar.gz.sha256
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('slim-arm64-{0}', github.run_number) }}
+          name: cfsolve arm64 slim
+          files: |
+            cfsolve-arm64-slim.tar.gz
+            cfsolve-arm64-slim.tar.gz.sha256
+          generate_release_notes: true
