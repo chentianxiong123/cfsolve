@@ -2,8 +2,6 @@ name: Release arm64 slim
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: write
