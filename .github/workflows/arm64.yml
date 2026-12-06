@@ -1,0 +1,47 @@
+name: arm64 build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust toolchain (pinned 1.98)
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-unknown-linux-gnu
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake clang libclang-dev git pkg-config
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --release --locked --bins --target aarch64-unknown-linux-gnu
+
+      - name: Inspect artifacts
+        run: |
+          echo "--- glibc on runner ---"
+          ldd --version | head -1
+          echo "--- binaries ---"
+          ls -lh target/aarch64-unknown-linux-gnu/release/
+          file target/aarch64-unknown-linux-gnu/release/challenge || true
+          echo "--- dynamic deps ---"
+          ldd target/aarch64-unknown-linux-gnu/release/challenge || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cfsolve-aarch64
+          path: |
+            target/aarch64-unknown-linux-gnu/release/challenge
+            target/aarch64-unknown-linux-gnu/release/capture-proxy
+          if-no-files-found: error
